@@ -1,8 +1,12 @@
 name: Release
 
-# Every merge (push) to main produces a new macOS release:
-#   v<major.minor from VERSION>.<next patch>, e.g. v1.0.0, v1.0.1, …
-# Bump the VERSION file (e.g. 1.0 → 1.1) to start a new minor series.
+# Pushing a version tag publishes a macOS release built from that commit:
+#
+#   git tag v1.2.0 && git push origin v1.2.0
+#
+# Tags must look like vMAJOR.MINOR.PATCH (optionally with a pre-release
+# suffix such as v1.3.0-beta.1, which is published as a pre-release) and must
+# point at a commit that is on main.
 #
 # Optional repository secrets enable Developer ID signing + notarization:
 #   MACOS_CERTIFICATE           base64 of a "Developer ID Application" .p12
@@ -15,11 +19,9 @@ name: Release
 
 on:
   push:
-    branches: [main]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-  workflow_dispatch:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
 
 permissions:
   contents: write
@@ -38,19 +40,35 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # tags are needed to work out the next version
+          fetch-depth: 0 # full history: needed to check the tag is on main and for release notes
 
-      - name: Determine version
+      - name: Validate tag
         id: version
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          BASE="$(tr -d '[:space:]' < VERSION)"
-          [[ "$BASE" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "VERSION must be MAJOR.MINOR, got '$BASE'"; exit 1; }
-          LAST="$(git tag -l "v${BASE}.*" | sed "s/^v${BASE}\.//" | grep -E '^[0-9]+$' | sort -n | tail -1 || true)"
-          if [[ -z "$LAST" ]]; then PATCH=0; else PATCH=$((LAST + 1)); fi
-          VERSION="${BASE}.${PATCH}"
+          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag '$TAG' is not a version tag (expected vMAJOR.MINOR.PATCH[-prerelease])"
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          COMMIT="$(git rev-parse "$TAG^{commit}")"
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$COMMIT" origin/main; then
+            echo "::error::Tag $TAG points at $COMMIT, which is not on main. Tag a commit on main."
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::A release for $TAG already exists. Delete it first, or tag a new version."
+            exit 1
+          fi
+          PRERELEASE=false
+          [[ "$VERSION" == *-* ]] && PRERELEASE=true
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Releasing $VERSION"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "Releasing $VERSION from $COMMIT (pre-release: $PRERELEASE)"
 
       - name: Toolchain
         run: |
@@ -122,28 +140,21 @@ jobs:
           cat "$RUNNER_TEMP/notes.md"
 
       - name: Publish GitHub release
-        # Manual runs on other branches are dry runs: everything except publishing.
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
+          FLAGS=()
+          [[ "$PRERELEASE" == "true" ]] && FLAGS+=(--prerelease)
           gh release create "$TAG" dist/*.dmg dist/*.zip dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
+            --verify-tag \
             --title "Open Disk Tester $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" \
-            --generate-notes
-
-      - name: Upload packages (dry run)
-        if: github.ref != 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-dry-run-${{ steps.version.outputs.version }}
-          path: |
-            dist/
-            ${{ runner.temp }}/notes.md
+            --generate-notes \
+            ${FLAGS[@]+"${FLAGS[@]}"}
 
       - name: Clean up keychain
         if: always() && env.HAS_SIGNING == 'true'

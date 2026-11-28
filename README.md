@@ -75,17 +75,26 @@ stops on its own if the app quits or crashes. No privileged daemon is installed.
 
 ## Releases
 
-Every merge to `main` runs [`.github/workflows/release.yml`](.github/workflows/release.yml). It runs the
-tests, builds a universal (Apple silicon + Intel) app with `scripts/package-release.sh`, smoke-tests it,
-and publishes a GitHub Release with:
+Releases are published by [`.github/workflows/release.yml`](.github/workflows/release.yml) when you
+push a version tag that points at a commit on `main`:
+
+```bash
+git checkout main && git pull
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The workflow runs the tests, builds a universal (Apple silicon + Intel) app with
+`scripts/package-release.sh`, smoke-tests it and publishes a GitHub Release for the tag with:
 
 - `OpenDiskTester-<version>.dmg` — drag-to-Applications disk image
 - `OpenDiskTester-<version>-macOS.zip` — the zipped app
 - `SHA256SUMS.txt`
 
-Versions are `MAJOR.MINOR` from the [`VERSION`](VERSION) file plus an automatic patch number
-(`v1.0.0`, `v1.0.1`, …). Edit `VERSION` to start a new series. Documentation-only changes don't
-trigger a release, and the workflow can also be started by hand from the Actions tab.
+The version comes from the tag name: `v1.2.0` → `1.2.0`. Tags with a suffix, such as `v1.3.0-beta.1`,
+are published as pre-releases. A release is refused if the tag isn't in `vMAJOR.MINOR.PATCH` form, if
+the tagged commit isn't on `main`, or if a release for that tag already exists. Merging to `main`
+alone doesn't publish anything.
 
 **Signing and notarization (optional).** Without extra setup, releases are ad-hoc signed and users open
 the app once with right-click → Open. To ship a Developer ID–signed, notarized build, add these
