@@ -195,6 +195,19 @@ public enum TestEvent: Codable, Sendable {
 }
 
 public enum AppInfo {
-    public static let version = "1.0.0"
+    /// Version stamped into the app bundle's Info.plist by the release
+    /// pipeline. The `drivetester` helper lives in the bundle's Contents/MacOS
+    /// and resolves the same bundle; development builds fall back to "dev".
+    public static let version: String = {
+        let bundle = Bundle.main
+        if bundle.bundlePath.hasSuffix(".app"),
+           let v = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, !v.isEmpty {
+            if let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String, !build.isEmpty, build != "1" {
+                return "\(v) (\(build))"
+            }
+            return v
+        }
+        return "dev"
+    }()
     public static let scratchPrefix = ".OpenDiskTester-"
 }

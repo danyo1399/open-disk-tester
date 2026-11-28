@@ -73,6 +73,34 @@ Surface tests need root to open `/dev/rdiskN`. The app runs its bundled `drivete
 the standard macOS administrator prompt, and the helper streams progress back to the app. The helper
 stops on its own if the app quits or crashes. No privileged daemon is installed.
 
+## Releases
+
+Every merge to `main` runs [`.github/workflows/release.yml`](.github/workflows/release.yml). It runs the
+tests, builds a universal (Apple silicon + Intel) app with `scripts/package-release.sh`, smoke-tests it,
+and publishes a GitHub Release with:
+
+- `OpenDiskTester-<version>.dmg` — drag-to-Applications disk image
+- `OpenDiskTester-<version>-macOS.zip` — the zipped app
+- `SHA256SUMS.txt`
+
+Versions are `MAJOR.MINOR` from the [`VERSION`](VERSION) file plus an automatic patch number
+(`v1.0.0`, `v1.0.1`, …). Edit `VERSION` to start a new series. Documentation-only changes don't
+trigger a release, and the workflow can also be started by hand from the Actions tab.
+
+**Signing and notarization (optional).** Without extra setup, releases are ad-hoc signed and users open
+the app once with right-click → Open. To ship a Developer ID–signed, notarized build, add these
+repository secrets:
+
+| Secret | Value |
+| --- | --- |
+| `MACOS_CERTIFICATE` | `base64 -i DeveloperID.p12` of your *Developer ID Application* certificate |
+| `MACOS_CERTIFICATE_PASSWORD` | the .p12 password |
+| `MACOS_SIGN_IDENTITY` | e.g. `Developer ID Application: Jane Doe (ABCDE12345)` |
+| `NOTARY_APPLE_ID`, `NOTARY_TEAM_ID`, `NOTARY_PASSWORD` | Apple ID, team ID and an app-specific password |
+
+Branch CI runs the same packaging script as a dry run, so a broken release build is caught before it
+reaches `main`.
+
 ## Command line
 
 The `drivetester` tool is inside the app bundle (`Contents/MacOS/drivetester`) and runs on its own:

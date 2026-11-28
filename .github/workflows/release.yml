@@ -1,0 +1,139 @@
+name: Release
+
+# Every merge (push) to main produces a new macOS release:
+#   v<major.minor from VERSION>.<next patch>, e.g. v1.0.0, v1.0.1, …
+# Bump the VERSION file (e.g. 1.0 → 1.1) to start a new minor series.
+#
+# Optional repository secrets enable Developer ID signing + notarization:
+#   MACOS_CERTIFICATE           base64 of a "Developer ID Application" .p12
+#   MACOS_CERTIFICATE_PASSWORD  password of that .p12
+#   MACOS_SIGN_IDENTITY         e.g. "Developer ID Application: Jane Doe (TEAMID)"
+#   NOTARY_APPLE_ID             Apple ID e-mail
+#   NOTARY_TEAM_ID              team ID
+#   NOTARY_PASSWORD             app-specific password
+# Without them the release is ad-hoc signed (users right-click → Open once).
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, test & publish macOS release
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      HAS_SIGNING: ${{ secrets.MACOS_CERTIFICATE != '' && secrets.MACOS_SIGN_IDENTITY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags are needed to work out the next version
+
+      - name: Determine version
+        id: version
+        run: |
+          BASE="$(tr -d '[:space:]' < VERSION)"
+          [[ "$BASE" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "VERSION must be MAJOR.MINOR, got '$BASE'"; exit 1; }
+          LAST="$(git tag -l "v${BASE}.*" | sed "s/^v${BASE}\.//" | grep -E '^[0-9]+$' | sort -n | tail -1 || true)"
+          if [[ -z "$LAST" ]]; then PATCH=0; else PATCH=$((LAST + 1)); fi
+          VERSION="${BASE}.${PATCH}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Releasing $VERSION"
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Unit tests
+        run: |
+          swift build
+          swift test
+
+      - name: Import signing certificate
+        if: env.HAS_SIGNING == 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+
+      - name: Build & package (universal)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          SIGN_IDENTITY: ${{ env.HAS_SIGNING == 'true' && secrets.MACOS_SIGN_IDENTITY || '-' }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: scripts/package-release.sh
+
+      - name: Smoke test packaged app
+        run: |
+          CLI="build/Open Disk Tester.app/Contents/MacOS/drivetester"
+          "$CLI" version | grep -F "${{ steps.version.outputs.version }}"
+          "$CLI" list
+          mkdir -p "$RUNNER_TEMP/odt"
+          "$CLI" test "$RUNNER_TEMP/odt" --profile quick --max-fill 256M --random-time 5s
+
+      - name: Release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          source dist/.build-info
+          {
+            echo "## Open Disk Tester $VERSION"
+            echo
+            echo "Universal macOS app (Apple silicon + Intel), macOS 13 Ventura or later."
+            echo
+            echo "**Install:** open \`OpenDiskTester-$VERSION.dmg\` and drag **Open Disk Tester** to Applications."
+            if [[ "$NOTARIZED" != "1" ]]; then
+              echo
+              echo "> This build is not notarized. On first launch, right-click the app and choose **Open**,"
+              echo "> or allow it in **System Settings → Privacy & Security → Open Anyway**."
+            fi
+            echo
+            echo "The command-line tool is included at \`Open Disk Tester.app/Contents/MacOS/drivetester\`."
+            echo
+            echo "SHA-256 checksums are in \`SHA256SUMS.txt\`."
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$TAG" dist/*.dmg dist/*.zip dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Open Disk Tester $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --generate-notes
+
+      - name: Clean up keychain
+        if: always() && env.HAS_SIGNING == 'true'
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true

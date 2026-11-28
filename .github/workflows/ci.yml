@@ -25,13 +25,16 @@ jobs:
       - name: Unit tests
         run: swift test
 
-      - name: Build app bundle
-        run: scripts/build-app.sh release
+      - name: Build & package release (dry run, universal)
+        env:
+          VERSION: 0.0.${{ github.run_number }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: scripts/package-release.sh
 
       - name: CLI – list and inspect drives
         run: |
           CLI="build/Open Disk Tester.app/Contents/MacOS/drivetester"
-          "$CLI" version
+          "$CLI" version | grep -F "0.0.${{ github.run_number }}"
           "$CLI" list
           "$CLI" list --json > drives.json
           "$CLI" info disk0 || true
@@ -111,17 +114,12 @@ jobs:
           "build/Open Disk Tester.app/Contents/MacOS/OpenDiskTester" --snapshot "$RUNNER_TEMP/screenshots"
           ls -la "$RUNNER_TEMP/screenshots"
 
-      - name: Package app
-        if: always()
-        run: |
-          cd build && ditto -c -k --keepParent "Open Disk Tester.app" OpenDiskTester.zip || true
-
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: OpenDiskTester-macOS
           path: |
-            build/OpenDiskTester.zip
+            dist/
             ${{ runner.temp }}/*.json
             ${{ runner.temp }}/*.txt
             ${{ runner.temp }}/screenshots/
