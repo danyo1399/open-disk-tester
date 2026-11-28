@@ -65,6 +65,24 @@ jobs:
             --report "$RUNNER_TEMP/erase.json"
           hdiutil detach "$DEV" -force || true
 
+      - name: CLI – network share (loopback NFS mount)
+        continue-on-error: true
+        run: |
+          CLI="build/Open Disk Tester.app/Contents/MacOS/drivetester"
+          sudo mkdir -p /private/tmp/odt-export && sudo chmod 777 /private/tmp/odt-export
+          echo "/private/tmp/odt-export -alldirs -mapall=$(id -u):$(id -g) localhost" | sudo tee /etc/exports
+          sudo nfsd enable || true
+          sudo nfsd restart || sudo nfsd start || true
+          sleep 5
+          showmount -e localhost
+          mkdir -p "$RUNNER_TEMP/nfs"
+          sudo mount -t nfs -o resvport,nolocks,vers=3 localhost:/private/tmp/odt-export "$RUNNER_TEMP/nfs"
+          mount | grep nfs
+          "$CLI" list
+          "$CLI" info "$RUNNER_TEMP/nfs"
+          "$CLI" test "$RUNNER_TEMP/nfs" --profile quick --max-fill 128M --random-time 4s --report "$RUNNER_TEMP/nfs.json"
+          sudo umount "$RUNNER_TEMP/nfs" || true
+
       - name: Check reports (verdicts, nothing skipped, data verified)
         run: |
           python3 - <<'PY'

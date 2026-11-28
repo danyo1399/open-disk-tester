@@ -213,6 +213,9 @@ struct MacDriveDiscovery {
             location == "File" || (proto ?? "").lowercased().contains("disk image")
         if isImage { bus = .virtual }
         if bus == .unknown, !info.usb.isEmpty { bus = .usb }
+        if bus == .unknown, ((model ?? "") + (info.extra.values.joined())).lowercased().contains("virtio") || ((desc["DADevicePath"] as? String) ?? "").contains("VirtIO") {
+            bus = .virtual
+        }
         if bus == .nvme && (proto ?? "").lowercased().contains("fabric") { bus = .appleFabric }
 
         let kind: DriveKind = isImage ? .diskImage : (isInternal ? .internal : .external)

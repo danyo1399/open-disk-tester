@@ -125,19 +125,22 @@ struct DriveDetailView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 14) {
-            Image(systemName: drive.symbolName)
-                .font(.system(size: 34))
-                .frame(width: 44)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(drive.name).font(.title2.weight(.semibold)).lineLimit(1)
-                Text(headerDetail).foregroundStyle(.secondary).font(.callout).lineLimit(1)
-            }
-            Spacer()
-            if let d = model.diagnostics[drive.id] {
-                HealthBadge(grade: d.grade)
-            } else if model.loadingDiagnostics.contains(drive.id) {
-                ProgressView().controlSize(.small)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 14) {
+                Image(systemName: drive.symbolName)
+                    .font(.system(size: 34))
+                    .frame(width: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(drive.name).font(.title2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                    Text(headerDetail).foregroundStyle(.secondary).font(.callout).lineLimit(1).truncationMode(.tail)
+                }
+                .layoutPriority(1)
+                Spacer(minLength: 8)
+                if let d = model.diagnostics[drive.id] {
+                    HealthBadge(grade: d.grade).fixedSize()
+                } else if model.loadingDiagnostics.contains(drive.id) {
+                    ProgressView().controlSize(.small)
+                }
             }
             Picker("", selection: $model.detailTab) {
                 ForEach(DetailTab.allCases) { t in
@@ -150,7 +153,7 @@ struct DriveDetailView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 330)
+            .frame(maxWidth: 420)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
