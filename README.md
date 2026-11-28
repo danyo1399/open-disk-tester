@@ -11,6 +11,13 @@ diagnostic macOS can reach and runs exhaustive read/write verification tests on:
 Any test can run once, for N passes, for a set time, or **repeat until it fails or you stop it**
 (burn-in mode). While a test runs the Mac doesn't go to sleep.
 
+| Test in progress | Result (2-pass run) |
+| --- | --- |
+| ![Running](docs/screenshots/3-test-running.png) | ![Finished](docs/screenshots/4-test-finished.png) |
+| ![Test setup](docs/screenshots/2-test-setup.png) | ![Health](docs/screenshots/1-health.png) |
+
+*These screenshots come from CI on a virtual Mac. Real hardware also shows SMART/NVMe data.*
+
 ## Diagnostics
 
 | Source | Drives | What you get |
