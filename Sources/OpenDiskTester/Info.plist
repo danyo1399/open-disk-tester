@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>Open Disk Tester</string>
+    <key>CFBundleExecutable</key>
+    <string>OpenDiskTester</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.opendisktester</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Open Disk Tester</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.utilities</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>NSSupportsAutomaticTermination</key>
+    <false/>
+    <key>NSSupportsSuddenTermination</key>
+    <false/>
+    <key>NSRemovableVolumesUsageDescription</key>
+    <string>Open Disk Tester writes temporary test files to removable drives to verify that they store data correctly.</string>
+    <key>NSNetworkVolumesUsageDescription</key>
+    <string>Open Disk Tester writes temporary test files to network shares to verify the share, the network and the server's disks.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Open Disk Tester asks for administrator rights to read raw devices during surface scans.</string>
+</dict>
+</plist>

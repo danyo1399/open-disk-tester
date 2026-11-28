@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    name: macOS build, tests & end-to-end
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Build (debug)
+        run: swift build
+
+      - name: Unit tests
+        run: swift test
+
+      - name: Build app bundle
+        run: scripts/build-app.sh release
+
+      - name: CLI – list and inspect drives
+        run: |
+          CLI="build/Open Disk Tester.app/Contents/MacOS/drivetester"
+          "$CLI" version
+          "$CLI" list
+          "$CLI" list --json > drives.json
+          "$CLI" info disk0 || true
+          "$CLI" info / --json > info.json
+          ROOT_DISK=$(python3 -c "import json;d=[x for x in json.load(open('drives.json')) if x.get('isBootDrive')];print(d[0]['bsdName'] if d else 'disk0')")
+          echo "ROOT_DISK=$ROOT_DISK" >> "$GITHUB_ENV"
+          "$CLI" info "$ROOT_DISK"
+
+      - name: CLI – quick file-level test (until stopped, 2 passes)
+        run: |
+          CLI="build/Open Disk Tester.app/Contents/MacOS/drivetester"
+          mkdir -p "$RUNNER_TEMP/odt"
+          "$CLI" test "$RUNNER_TEMP/odt" --profile quick --max-fill 256M --random-time 5s --passes 2 \
+            --report "$RUNNER_TEMP/quick.json" --text "$RUNNER_TEMP/quick.txt"
+
+      - name: CLI – raw surface read of the boot disk (root, first 1 GiB)
+        run: |
+          CLI="build/Open Disk Tester.app/Contents/MacOS/drivetester"
+          sudo "$CLI" test "$ROOT_DISK" --tests surface-read --scan-length 1G --report "$RUNNER_TEMP/surface.json"
+
+      - name: CLI – disk image end-to-end (file tests + destructive surface write)
+        run: |
+          CLI="build/Open Disk Tester.app/Contents/MacOS/drivetester"
+          hdiutil create -size 320m -fs ExFAT -volname ODTTEST "$RUNNER_TEMP/odt.dmg"
+          DEV=$(hdiutil attach -nobrowse "$RUNNER_TEMP/odt.dmg" | awk '/\/dev\/disk/ {print $1; exit}')
+          DISK=$(basename "$DEV")
+          echo "Attached $DISK"
+          "$CLI" list
+          "$CLI" test /Volumes/ODTTEST --profile quick --random-time 5s --fill 80
+          sudo "$CLI" test "$DISK" --tests surface-read,surface-write --patterns full --confirm-erase "$DISK" \
+            --report "$RUNNER_TEMP/erase.json"
+          hdiutil detach "$DEV" -force || true
+
+      - name: Package app
+        if: always()
+        run: |
+          cd build && ditto -c -k --keepParent "Open Disk Tester.app" OpenDiskTester.zip || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OpenDiskTester-macOS
+          path: |
+            build/OpenDiskTester.zip
+            ${{ runner.temp }}/*.json
+            ${{ runner.temp }}/*.txt
+          if-no-files-found: warn
+
+  linux:
+    name: Linux core build & tests
+    runs-on: ubuntu-latest
+    container: swift:6.1
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: swift build
+      - name: Unit tests
+        run: swift test
+      - name: CLI smoke test
+        run: |
+          swift run drivetester list
+          mkdir -p /tmp/odt
+          swift run drivetester test /tmp/odt --profile quick --max-fill 128M --random-time 3s
