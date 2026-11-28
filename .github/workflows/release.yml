@@ -122,6 +122,8 @@ jobs:
           cat "$RUNNER_TEMP/notes.md"
 
       - name: Publish GitHub release
+        # Manual runs on other branches are dry runs: everything except publishing.
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
@@ -133,6 +135,15 @@ jobs:
             --title "Open Disk Tester $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             --generate-notes
+
+      - name: Upload packages (dry run)
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dry-run-${{ steps.version.outputs.version }}
+          path: |
+            dist/
+            ${{ runner.temp }}/notes.md
 
       - name: Clean up keychain
         if: always() && env.HAS_SIGNING == 'true'
