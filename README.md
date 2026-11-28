@@ -82,6 +82,23 @@ sudo drivetester test disk4 --tests surface-write --patterns full --confirm-eras
 
 Exit status: 0 = passed, 1 = failed, 3 = stopped before a full pass, 2 = setup error.
 
+## How it is verified
+
+On every push, CI (GitHub Actions, macOS 15 on Apple silicon, plus Linux for the portable core) runs:
+
+- **Unit and fault-injection tests.** Injected bit flips, fake-capacity address aliasing, silently dropped
+  writes, read errors and unreadable sectors must all be detected and reported at the right offset or LBA.
+  Loop mode must stop at the first failing pass, and stopping must be prompt.
+- **Helper integration tests.** These run the real `drivetester helper` through the same session-file
+  protocol the app uses for privileged runs.
+- **End-to-end tests on real devices.** These cover drive discovery and diagnostics, a file-level test,
+  a root raw-device surface scan of the boot disk, and file tests plus a 5-pattern destructive surface
+  write on an attached disk image. They also cover discovery and every file-level test on a loopback
+  NFS network share.
+- **A GUI run.** The app is launched in `--snapshot` mode. It renders every screen and runs a 2-pass test
+  through the app's own session model. The packaged app, the JSON reports and the screenshots are
+  uploaded as a build artifact.
+
 ## Notes and limits
 
 - USB enclosures usually block SMART pass-through on macOS. For those drives, the IOKit error counters

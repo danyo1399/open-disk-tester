@@ -117,7 +117,7 @@ func listDrives(json: Bool) {
             var tags: [String] = [d.bus.rawValue]
             if d.isBootDrive { tags.append("boot") }
             if d.isSolidState == true { tags.append("SSD") } else if d.isSolidState == false { tags.append("HDD") }
-            print("  \(d.id.padding(toLength: 10, withPad: " ", startingAt: 0)) \(d.name) — \(ByteFormat.decimal(d.capacityBytes)) [\(tags.joined(separator: ", "))]")
+            print("  \(d.id.padding(toLength: max(10, d.id.count), withPad: " ", startingAt: 0)) \(d.name) — \(ByteFormat.decimal(d.capacityBytes)) [\(tags.joined(separator: ", "))]")
             for v in d.volumes {
                 print("      \(v.mountPoint)  \(v.name) (\(v.fileSystem), \(ByteFormat.decimal(v.availableBytes)) free\(v.isWritable ? "" : ", read-only"))")
             }
