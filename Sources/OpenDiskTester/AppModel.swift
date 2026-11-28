@@ -9,6 +9,7 @@ final class AppModel: ObservableObject {
 
     @Published private(set) var drives: [Drive] = []
     @Published var selectedDriveID: String?
+    @Published var detailTab: DetailTab = .overview
     @Published private(set) var diagnostics: [String: DiagnosticsReport] = [:]
     @Published private(set) var loadingDiagnostics: Set<String> = []
     @Published private(set) var isRefreshing = false
@@ -20,13 +21,13 @@ final class AppModel: ObservableObject {
 
     private init() {
         refresh()
-        monitor = DriveMonitor { [weak self] in
-            Task { @MainActor in self?.refresh() }
+        monitor = DriveMonitor {
+            Task { @MainActor in AppModel.shared.refresh() }
         }
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification, NSWorkspace.didRenameVolumeNotification] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.refresh() }
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                Task { @MainActor in AppModel.shared.refresh() }
             })
         }
         loadHistory()

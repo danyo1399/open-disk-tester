@@ -175,16 +175,16 @@ public enum Shell {
         try process.run()
 
         // Drain pipes concurrently so large outputs cannot dead-lock the child.
-        var outData = Data(), errData = Data()
+        let outBox = Locked(Data()), errBox = Locked(Data())
         let group = DispatchGroup()
         group.enter()
         DispatchQueue.global().async {
-            outData = out.fileHandleForReading.readDataToEndOfFile()
+            outBox.set(out.fileHandleForReading.readDataToEndOfFile())
             group.leave()
         }
         group.enter()
         DispatchQueue.global().async {
-            errData = err.fileHandleForReading.readDataToEndOfFile()
+            errBox.set(err.fileHandleForReading.readDataToEndOfFile())
             group.leave()
         }
         let deadline = Date().addingTimeInterval(timeout)
@@ -196,7 +196,7 @@ public enum Shell {
         }
         process.waitUntilExit()
         group.wait()
-        return Result(status: process.terminationStatus, stdout: outData, stderr: errData)
+        return Result(status: process.terminationStatus, stdout: outBox.get(), stderr: errBox.get())
     }
 
     public static func firstExecutable(named name: String, in directories: [String]) -> String? {

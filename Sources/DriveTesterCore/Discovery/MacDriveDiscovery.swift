@@ -234,7 +234,11 @@ struct MacDriveDiscovery {
         }
 
         let name: String
-        if let v = vendor, let m = model, !m.lowercased().hasPrefix(v.lowercased()) { name = "\(v) \(m)" } else { name = model ?? vendor ?? bsd }
+        if let v = vendor, let m = model, !m.lowercased().hasPrefix(v.lowercased()) {
+            name = "\(v) \(m)"
+        } else {
+            name = model ?? vendor ?? str("DAMediaName").map { $0.replacingOccurrences(of: " Media", with: "") } ?? bsd
+        }
         return Drive(id: bsd, bsdName: bsd, name: name, vendor: vendor, model: model, serialNumber: serial,
                      firmwareRevision: revision, kind: kind, bus: bus, capacityBytes: size,
                      blockSize: (desc["DAMediaBlockSize"] as? NSNumber)?.intValue ?? 512,

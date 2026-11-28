@@ -231,6 +231,7 @@ public enum TestProfile: String, Codable, CaseIterable, Sendable, Identifiable {
         var c = TestConfiguration(driveID: drive.id, driveName: drive.name, testDirectory: dir,
                                   rawDevicePath: drive.rawDevicePath, stages: stages)
         let isNetwork = drive.kind == .network
+        if let v = volume { c.fill.reserveBytes = v.recommendedReserveBytes }
         switch self {
         case .quick:
             c.fill.fraction = 1

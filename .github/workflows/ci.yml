@@ -60,10 +60,36 @@ jobs:
           DISK=$(basename "$DEV")
           echo "Attached $DISK"
           "$CLI" list
-          "$CLI" test /Volumes/ODTTEST --profile quick --random-time 5s --fill 80
+          "$CLI" test /Volumes/ODTTEST --profile quick --random-time 5s --fill 80 --report "$RUNNER_TEMP/image.json"
           sudo "$CLI" test "$DISK" --tests surface-read,surface-write --patterns full --confirm-erase "$DISK" \
             --report "$RUNNER_TEMP/erase.json"
           hdiutil detach "$DEV" -force || true
+
+      - name: Check reports (verdicts, nothing skipped, data verified)
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          tmp = os.environ["RUNNER_TEMP"]
+          ok = True
+          for name in ["quick", "surface", "image", "erase"]:
+              r = json.load(open(f"{tmp}/{name}.json"))
+              stages = [s for p in r["passes"] for s in p["stages"]]
+              skipped = [s["stage"] for s in stages if s["status"] == "skipped"]
+              verified = sum(s["bytesVerified"] for s in stages)
+              print(f"{name}: verdict={r['verdict']} passes={r['passesCompleted']} stages={len(stages)} skipped={skipped} verified={verified}")
+              if r["verdict"] != "passed" or skipped or (name != "surface" and verified == 0):
+                  ok = False
+          q = json.load(open(f"{tmp}/quick.json"))
+          if q["passesCompleted"] != 2:
+              print("quick: expected 2 passes"); ok = False
+          sys.exit(0 if ok else 1)
+          PY
+
+      - name: App – render UI and run a test through the GUI (snapshot mode)
+        timeout-minutes: 12
+        run: |
+          "build/Open Disk Tester.app/Contents/MacOS/OpenDiskTester" --snapshot "$RUNNER_TEMP/screenshots"
+          ls -la "$RUNNER_TEMP/screenshots"
 
       - name: Package app
         if: always()
@@ -78,6 +104,7 @@ jobs:
             build/OpenDiskTester.zip
             ${{ runner.temp }}/*.json
             ${{ runner.temp }}/*.txt
+            ${{ runner.temp }}/screenshots/
           if-no-files-found: warn
 
   linux:

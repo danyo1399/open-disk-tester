@@ -169,10 +169,11 @@ final class TestSession: ObservableObject {
                                                          reason: "Testing \(drive.name)")
         let drive = self.drive
         let buffer = EventBuffer()
-        let handler: (TestEvent) -> Void = { [weak self] event in
+        weak var weakSelf = self
+        let handler: (TestEvent) -> Void = { event in
             if buffer.push(event) {
-                Task { @MainActor in
-                    for e in buffer.drain() { self?.handle(e) }
+                Task { @MainActor [weakSelf] in
+                    for e in buffer.drain() { weakSelf?.handle(e) }
                 }
             }
         }
@@ -182,8 +183,8 @@ final class TestSession: ObservableObject {
                 fail("The drivetester helper is missing from the application bundle.")
                 return
             }
-            let launcher = PrivilegedTestLauncher(configuration: config, drive: drive, helperPath: helper, onEvent: handler) { [weak self] error in
-                Task { @MainActor in self?.privilegedFinished(error) }
+            let launcher = PrivilegedTestLauncher(configuration: config, drive: drive, helperPath: helper, onEvent: handler) { error in
+                Task { @MainActor [weakSelf] in weakSelf?.privilegedFinished(error) }
             }
             self.launcher = launcher
             do {

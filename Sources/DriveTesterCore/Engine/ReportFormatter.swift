@@ -36,7 +36,9 @@ public enum ReportFormatter {
             if let s = d.serialNumber { parts.append("S/N \(s)") }
             out.append("            " + parts.joined(separator: " · "))
         }
-        if let dir = r.configuration.testDirectory { out.append("Test path:  \(dir)") }
+        if let dir = r.configuration.testDirectory, r.configuration.stages.contains(where: { $0.requiresVolume }) {
+            out.append("Test path:  \(dir)")
+        }
         if let raw = r.configuration.rawDevicePath, r.configuration.requiresRoot { out.append("Device:     \(raw)") }
         out.append("Host:       \(r.hostName) — \(r.osVersion)")
         out.append("Started:    \(df.string(from: r.startedAt))   Duration: \(ByteFormat.duration(r.durationSeconds))")

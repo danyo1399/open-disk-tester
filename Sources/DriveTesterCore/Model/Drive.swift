@@ -82,12 +82,24 @@ public struct Volume: Codable, Hashable, Identifiable, Sendable {
 
     public var usedBytes: UInt64 { totalBytes > freeBytes ? totalBytes - freeBytes : 0 }
 
+    /// Space always left free during file-level tests: generous on the startup
+    /// volume (macOS needs room for swap, caches and updates), small enough on
+    /// tiny flash drives that they can still be filled almost completely.
+    public var recommendedReserveBytes: UInt64 {
+        if isBootVolume { return max(4 << 30, totalBytes / 50) }
+        return min(512 << 20, max(8 << 20, totalBytes / 50))
+    }
+
     /// Directory in which file-level tests place their scratch files.
     /// The macOS boot volume's root is read-only (sealed system volume), so
     /// tests on the boot drive run inside the user's temporary directory, which
     /// lives on the writable Data volume.
     public var defaultTestDirectory: String {
         if isBootVolume || mountPoint == "/" || mountPoint == "/System/Volumes/Data" {
+            return NSTemporaryDirectory()
+        }
+        if !FileManager.default.isWritableFile(atPath: mountPoint),
+           let home = ProcessInfo.processInfo.environment["HOME"], home.hasPrefix(mountPoint == "/" ? "/" : mountPoint + "/") {
             return NSTemporaryDirectory()
         }
         return mountPoint

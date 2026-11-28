@@ -26,11 +26,15 @@ public enum DriveDiscovery {
     }
 
     static func makeVolume(_ m: MountEntry, bsd: String?) -> Volume {
-        Volume(name: VolumeNaming.displayName(forMountPoint: m.mountPoint), mountPoint: m.mountPoint,
-               mountedFrom: m.mountedFrom, bsdName: bsd, fileSystem: m.fileSystem, totalBytes: m.totalBytes,
-               freeBytes: m.freeBytes, availableBytes: m.availableBytes,
-               isWritable: !m.isReadOnly && FileManager.default.isWritableFile(atPath: m.mountPoint == "/" ? NSTemporaryDirectory() : m.mountPoint),
-               isNetwork: m.isNetwork, isBootVolume: m.isRoot || m.mountPoint == "/System/Volumes/Data")
+        let isBoot = m.isRoot || m.mountPoint == "/System/Volumes/Data"
+        var volume = Volume(name: VolumeNaming.displayName(forMountPoint: m.mountPoint), mountPoint: m.mountPoint,
+                            mountedFrom: m.mountedFrom, bsdName: bsd, fileSystem: m.fileSystem, totalBytes: m.totalBytes,
+                            freeBytes: m.freeBytes, availableBytes: m.availableBytes, isWritable: false,
+                            isNetwork: m.isNetwork, isBootVolume: isBoot)
+        // Writability is judged where the tests would actually write: boot volumes
+        // use the user's temporary directory (the volume roots belong to root).
+        volume.isWritable = !m.isReadOnly && FileManager.default.isWritableFile(atPath: volume.defaultTestDirectory)
+        return volume
     }
 
     static func networkDrives(from mounts: [MountEntry]) -> [Drive] {

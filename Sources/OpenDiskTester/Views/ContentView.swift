@@ -103,12 +103,7 @@ struct DriveDetailView: View {
     let drive: Drive
     @ObservedObject var session: TestSession
     @EnvironmentObject private var model: AppModel
-    @State private var tab: Tab = .overview
-
-    enum Tab: String, CaseIterable, Identifiable {
-        case overview = "Overview", health = "Health", test = "Test", reports = "Reports"
-        var id: String { rawValue }
-    }
+    private var tab: DetailTab { model.detailTab }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -125,7 +120,7 @@ struct DriveDetailView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .onAppear {
-            if session.isActive || session.report != nil { tab = .test }
+            if session.isActive || session.report != nil { model.detailTab = .test }
         }
     }
 
@@ -144,8 +139,8 @@ struct DriveDetailView: View {
             } else if model.loadingDiagnostics.contains(drive.id) {
                 ProgressView().controlSize(.small)
             }
-            Picker("", selection: $tab) {
-                ForEach(Tab.allCases) { t in
+            Picker("", selection: $model.detailTab) {
+                ForEach(DetailTab.allCases) { t in
                     if t == .test && session.isActive {
                         Label(t.rawValue, systemImage: "waveform.path.ecg").tag(t)
                     } else {
@@ -167,4 +162,9 @@ struct DriveDetailView: View {
         if drive.isBootDrive { parts.append("Startup disk") }
         return parts.joined(separator: " · ")
     }
+}
+
+enum DetailTab: String, CaseIterable, Identifiable {
+    case overview = "Overview", health = "Health", test = "Test", reports = "Reports"
+    var id: String { rawValue }
 }

@@ -402,7 +402,7 @@ func runHelper(_ args: Args) {
 
 let argv = Array(CommandLine.arguments.dropFirst())
 let args = Args(argv)
-switch args.positional.first {
+switch args.positional.first ?? "" {
 case "list", "ls":
     listDrives(json: args.flags.contains("json"))
 case "info":
@@ -414,7 +414,7 @@ case "helper":
     runHelper(args)
 case "version", "--version":
     print("drivetester \(AppInfo.version)")
-case nil where args.flags.contains("version"):
+case "" where args.flags.contains("version"):
     print("drivetester \(AppInfo.version)")
 default:
     print(usage)
